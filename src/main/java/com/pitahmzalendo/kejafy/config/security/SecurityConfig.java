@@ -73,6 +73,8 @@ public class SecurityConfig {
                                 "/", "/error",
                                 "/actuator/health", "/actuator/info",
                                 "/oauth2/**", "/login/**",
+                                // Mobile sign-in: the app trades a Google ID token for a session.
+                                "/api/v1/auth/google",
                                 "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml",
                                 // Safaricom and Stripe hit these directly — neither can carry
