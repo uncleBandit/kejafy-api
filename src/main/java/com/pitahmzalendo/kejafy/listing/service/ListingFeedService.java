@@ -35,7 +35,8 @@ import java.util.stream.Collectors;
  * a subscriber (or an ADMIN, same carve-out ChatService uses) gets the
  * unlocked card — title/description/price/exact location. Everyone else
  * gets locked(): id, videos, like/comment counts, and now optionally
- * distanceKm when the request was a geo search.
+ * distanceKm when the request was a geo search. That includes signed-out
+ * guests, who reach these methods with a null user.
  */
 @Service
 @Transactional(readOnly = true)
@@ -68,7 +69,7 @@ public class ListingFeedService {
                 .orElseThrow(() -> new ListingNotFoundException("Listing not found."));
 
         boolean unlocked = hasFullAccess(user);
-        boolean likedByMe = listingLikeRepository.existsByListingAndUser(listing, user);
+        boolean likedByMe = user != null && listingLikeRepository.existsByListingAndUser(listing, user);
         return toResponse(listing, unlocked, likedByMe);
     }
 
@@ -136,11 +137,20 @@ public class ListingFeedService {
         }
     }
 
+    // user is null for a signed-out guest (GET /api/v1/feed/** is public):
+    // guests always get locked cards and never have likes.
+
     private boolean hasFullAccess(User user) {
+        if (user == null) {
+            return false;
+        }
         return user.getRole() == UserRole.ADMIN || subscriptionService.hasActiveSubscription(user);
     }
 
     private Set<Long> likedListingIds(User user, Page<Listing> page) {
+        if (user == null) {
+            return Set.of();
+        }
         return listingLikeRepository.findByUserAndListingIn(user, page.getContent()).stream()
                 .map(ListingLike::getListing)
                 .map(Listing::getId)
