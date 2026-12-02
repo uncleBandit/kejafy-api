@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -92,6 +93,18 @@ public class GlobalExceptionHandler {
         // account/email — not a validation failure on the payload itself.
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiErrorResponse.of(409, "Conflict", ex.getMessage()));
+    }
+
+    // --- 401: sign-in attempts that fail inside a controller ---
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuthentication(AuthenticationException ex) {
+        // Thrown by POST /api/v1/auth/google for a bad/expired ID token or a
+        // signup rule failure (e.g. account linking). Requests that simply
+        // lack a session never get here — RestAuthenticationEntryPoint
+        // answers those before the controller runs.
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiErrorResponse.of(401, "Unauthorized", ex.getMessage()));
     }
 
     // --- 403: authenticated, but not allowed to touch this resource ---
