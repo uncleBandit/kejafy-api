@@ -14,6 +14,8 @@ import com.pitahmzalendo.kejafy.listing.exception.ListingNotFoundException;
 import com.pitahmzalendo.kejafy.payment.exception.PaymentException;
 import com.pitahmzalendo.kejafy.payment.exception.PaymentNotFoundException;
 import com.pitahmzalendo.kejafy.payment.exception.PaymentProviderException;
+import com.pitahmzalendo.kejafy.upload.exception.StorageNotConfiguredException;
+import com.pitahmzalendo.kejafy.upload.exception.UploadException;
 import com.pitahmzalendo.kejafy.user.exception.AccountLinkingException;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -93,6 +95,17 @@ public class GlobalExceptionHandler {
         // account/email — not a validation failure on the payload itself.
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiErrorResponse.of(409, "Conflict", ex.getMessage()));
+    }
+
+    @ExceptionHandler(UploadException.class)
+    public ResponseEntity<ApiErrorResponse> handleUpload(UploadException ex) {
+        return ResponseEntity.badRequest().body(ApiErrorResponse.of(400, "Bad Request", ex.getMessage()));
+    }
+
+    @ExceptionHandler(StorageNotConfiguredException.class)
+    public ResponseEntity<ApiErrorResponse> handleStorageNotConfigured(StorageNotConfiguredException ex) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiErrorResponse.of(503, "Service Unavailable", ex.getMessage()));
     }
 
     // --- 401: sign-in attempts that fail inside a controller ---
