@@ -12,7 +12,9 @@ import java.util.Set;
 public enum UploadPurpose {
     LISTING_VIDEO(true, false, 200L * 1024 * 1024, Set.of("video/mp4", "video/quicktime", "video/webm")),
     LISTING_PHOTO(true, false, 10L * 1024 * 1024, Set.of("image/jpeg", "image/png", "image/webp")),
-    KYC_DOCUMENT(false, true, 10L * 1024 * 1024, Set.of("image/jpeg", "image/png", "image/webp"));
+    KYC_DOCUMENT(false, true, 10L * 1024 * 1024, Set.of("image/jpeg", "image/png", "image/webp")),
+    /** A user's profile photo; public, any signed-in user. */
+    AVATAR(false, false, 5L * 1024 * 1024, Set.of("image/jpeg", "image/png", "image/webp"));
 
     private final boolean agentOnly;
     private final boolean privateFile;
