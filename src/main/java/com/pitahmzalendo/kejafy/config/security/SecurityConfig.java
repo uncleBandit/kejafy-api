@@ -3,6 +3,7 @@ package com.pitahmzalendo.kejafy.config.security;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -85,6 +86,9 @@ public class SecurityConfig {
                                 "/api/v1/payments/mpesa/callback",
                                 "/api/v1/payments/stripe/webhook"
                         ).permitAll()
+                        // Guests can browse and search the feed; ListingFeedService
+                        // gives them locked cards (no title/price/location).
+                        .requestMatchers(HttpMethod.GET, "/api/v1/feed", "/api/v1/feed/**").permitAll()
                         .anyRequest().authenticated()
                 )
 

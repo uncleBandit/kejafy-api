@@ -1,6 +1,7 @@
 package com.pitahmzalendo.kejafy.listing.controller;
 
 import com.pitahmzalendo.kejafy.config.security.KejafyOidcUser;
+import com.pitahmzalendo.kejafy.user.entity.User;
 import com.pitahmzalendo.kejafy.listing.dto.request.ListingSearchFilter;
 import com.pitahmzalendo.kejafy.listing.dto.response.ListingFeedItemResponse;
 import com.pitahmzalendo.kejafy.listing.entity.AmenityType;
@@ -62,7 +63,7 @@ public class ListingFeedController {
             @AuthenticationPrincipal KejafyOidcUser principal,
             @PageableDefault(size = 10) Pageable pageable
     ) {
-        var page = listingFeedService.getFeed(principal.getDomainUser(), pageable);
+        var page = listingFeedService.getFeed(domainUserOrNull(principal), pageable);
         return ResponseEntity.ok(page);
     }
 
@@ -72,7 +73,7 @@ public class ListingFeedController {
             @PathVariable Long id,
             @AuthenticationPrincipal KejafyOidcUser principal
     ) {
-        var item = listingFeedService.getListing(id, principal.getDomainUser());
+        var item = listingFeedService.getListing(id, domainUserOrNull(principal));
         return ResponseEntity.ok(item);
     }
 
@@ -123,7 +124,12 @@ public class ListingFeedController {
                 minPrice, maxPrice, minBedrooms, minBathrooms, neighbourhood,
                 maxNoiseLevel, maxFloodRiskLevel, minRoadAccessQuality, minSecurityLevel,
                 minWaterReliability, minPowerReliability, requireAmenityType, sort);
-        var page = listingFeedService.search(principal.getDomainUser(), filter, pageable);
+        var page = listingFeedService.search(domainUserOrNull(principal), filter, pageable);
         return ResponseEntity.ok(page);
+    }
+
+    /** Feed endpoints are public; a signed-out guest has no principal. */
+    private static User domainUserOrNull(KejafyOidcUser principal) {
+        return principal != null ? principal.getDomainUser() : null;
     }
 }
