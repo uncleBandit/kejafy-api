@@ -8,6 +8,7 @@ import com.pitahmzalendo.kejafy.user.entity.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Optional;
 import java.time.Instant;
 import java.time.Period;
 import java.time.ZoneOffset;
@@ -57,6 +58,13 @@ public class SubscriptionService {
      * replacing it — a customer switching from MONTHLY to YEARLY keeps
      * the time they already paid for.
      */
+    /** The subscription currently giving access, if any. */
+    public Optional<Subscription> currentSubscription(User user) {
+        return subscriptionRepository
+                .findFirstByUserAndStatusOrderByExpiresAtDesc(user, SubscriptionStatus.ACTIVE)
+                .filter(Subscription::isCurrentlyActive);
+    }
+
     @Transactional
     public Subscription activateOrExtend(User user, SubscriptionPlan plan) {
         Subscription existing = subscriptionRepository
