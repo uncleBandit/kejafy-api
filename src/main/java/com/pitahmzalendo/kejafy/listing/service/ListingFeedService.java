@@ -14,6 +14,7 @@ import com.pitahmzalendo.kejafy.subscription.service.SubscriptionService;
 import com.pitahmzalendo.kejafy.user.entity.User;
 import com.pitahmzalendo.kejafy.user.entity.UserRole;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -103,7 +104,11 @@ public class ListingFeedService {
                 filter.minPowerReliability(),
                 filter.requireAmenityType() != null ? filter.requireAmenityType().name() : null,
                 (filter.sort() != null ? filter.sort() : com.pitahmzalendo.kejafy.listing.entity.ListingSearchSort.NEWEST).name(),
-                pageable
+                // Page/size only. The endpoint's own ?sort=PRICE_ASC|DISTANCE|… param
+                // also binds to Pageable's sort, and Spring Data would append it to
+                // the native query as "order by l.DISTANCE" (invalid SQL). Ordering
+                // is already handled inside the query via the sort argument above.
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize())
         );
 
         boolean unlocked = hasFullAccess(user);
