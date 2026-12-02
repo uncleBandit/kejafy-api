@@ -40,6 +40,16 @@ public class CustomOidcUserService extends OidcUserService {
 
         AuthProvider provider = resolveProvider(userRequest.getClientRegistration().getRegistrationId());
 
+        return toKejafyUser(oidcUser, provider);
+    }
+
+    /**
+     * Turns an already-verified OIDC identity into a KejaFy user, creating
+     * or linking the account as needed. Shared by the browser OAuth2 login
+     * above and the mobile ID-token sign-in (GoogleIdTokenAuthService), so
+     * both paths apply the same signup and account-linking rules.
+     */
+    public KejafyOidcUser toKejafyUser(OidcUser oidcUser, AuthProvider provider) {
         String email = oidcUser.getEmail();
         if (email == null || email.isBlank()) {
             // Some providers (notably Apple, and Google accounts with
