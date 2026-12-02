@@ -89,6 +89,9 @@ public class SecurityConfig {
                         // Guests can browse and search the feed; ListingFeedService
                         // gives them locked cards (no title/price/location).
                         .requestMatchers(HttpMethod.GET, "/api/v1/feed", "/api/v1/feed/**").permitAll()
+                        // Reading a listing's questions is public (see CommentService);
+                        // posting one still needs a session and a subscription.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/listings/*/comments").permitAll()
                         .anyRequest().authenticated()
                 )
 
