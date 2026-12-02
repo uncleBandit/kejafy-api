@@ -5,15 +5,24 @@ import com.pitahmzalendo.kejafy.user.dto.request.SocialSignupRequest;
 import com.pitahmzalendo.kejafy.user.dto.response.SocialSignupResult;
 import com.pitahmzalendo.kejafy.user.entity.AuthProvider;
 import com.pitahmzalendo.kejafy.user.exception.AccountLinkingException;
+import com.pitahmzalendo.kejafy.user.entity.User;
+import com.pitahmzalendo.kejafy.user.entity.UserRole;
+import com.pitahmzalendo.kejafy.user.repository.UserRepository;
 import com.pitahmzalendo.kejafy.user.service.UserService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Bridges Spring Security's default OIDC user-loading with our own
@@ -26,9 +35,20 @@ public class CustomOidcUserService extends OidcUserService {
     private static final Logger log = LoggerFactory.getLogger(CustomOidcUserService.class);
 
     private final UserService userService;
+    private final UserRepository userRepository;
+    private final Set<String> adminEmails;
 
-    public CustomOidcUserService(UserService userService) {
+    public CustomOidcUserService(
+            UserService userService,
+            UserRepository userRepository,
+            @Value("${app.admin-emails:}") List<String> adminEmails
+    ) {
         this.userService = userService;
+        this.userRepository = userRepository;
+        this.adminEmails = adminEmails.stream()
+                .map(e -> e.trim().toLowerCase(Locale.ROOT))
+                .filter(e -> !e.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -88,7 +108,23 @@ public class CustomOidcUserService extends OidcUserService {
             );
         }
 
-        return new KejafyOidcUser(oidcUser, result.user(), result.created());
+        User user = promoteIfAdmin(result.user(), email, emailVerified);
+        return new KejafyOidcUser(oidcUser, user, result.created());
+    }
+
+    /**
+     * Accounts whose (Google-verified) email is in app.admin-emails become
+     * ADMIN on sign-in, so the first admin doesn't need database access.
+     * Removing an email from the list does not demote; that stays manual.
+     */
+    private User promoteIfAdmin(User user, String email, boolean emailVerified) {
+        if (!emailVerified || user.getRole() == UserRole.ADMIN
+                || !adminEmails.contains(email.trim().toLowerCase(Locale.ROOT))) {
+            return user;
+        }
+        user.setRole(UserRole.ADMIN);
+        log.info("Promoted userId={} to ADMIN (listed in app.admin-emails)", user.getId());
+        return userRepository.save(user);
     }
 
     private AuthProvider resolveProvider(String registrationId) {
