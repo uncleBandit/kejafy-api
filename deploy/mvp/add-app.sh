@@ -11,7 +11,7 @@
 #   Java 25 runtime                              (installed once, shared)
 #   /var/www/<app>/{releases,current,shared}     releases + shared .env and logs
 #   a PostgreSQL database and user               (password written to shared/.env)
-#   a systemd service                            <app>.service, java -jar current/app.jar
+#   a systemd service                            <app>.service, runs current/app.jar on Java 25
 #   an nginx site proxying to 127.0.0.1:<port>   and its HTTPS certificate
 #   a sudoers rule so the deploy user can restart the service
 #
@@ -42,7 +42,10 @@ DB="${APP//-/_}"
 SCHEME=$([ "$TLS" = true ] && echo https || echo http)
 
 log "Java 25…"
-if ! java -version 2>&1 | grep -q '"25'; then
+# Checked by package, not by `java -version`: the server's default java may
+# be another version that other MVPs rely on. This app's service runs the
+# Java 25 binary directly (JAVA_BIN below), so the default is left alone.
+if ! dpkg -s temurin-25-jre >/dev/null 2>&1 && ! dpkg -s temurin-25-jdk >/dev/null 2>&1; then
     # Ubuntu LTS repositories may not yet provide Java 25. Use Eclipse
     # Adoptium's signed APT repository for a maintained Temurin runtime.
     apt-get update -y
@@ -57,6 +60,9 @@ if ! java -version 2>&1 | grep -q '"25'; then
     apt-get update -y
     apt-get install -y temurin-25-jre
 fi
+JAVA_BIN="$(ls -d /usr/lib/jvm/temurin-25-*/bin/java 2>/dev/null | head -n1)"
+[ -x "$JAVA_BIN" ] || { echo "Java 25 is installed but no /usr/lib/jvm/temurin-25-*/bin/java was found." >&2; exit 1; }
+log "Using $JAVA_BIN"
 
 log "Folders…"
 mkdir -p "$ROOT"/{releases,shared/logs}
@@ -137,7 +143,7 @@ ConditionPathExists=${ROOT}/current/app.jar
 User=${DEPLOY_USER}
 WorkingDirectory=${ROOT}/current
 EnvironmentFile=${ROOT}/shared/.env
-ExecStart=/usr/bin/java \$JAVA_OPTS -jar ${ROOT}/current/app.jar
+ExecStart=${JAVA_BIN} \$JAVA_OPTS -jar ${ROOT}/current/app.jar
 SuccessExitStatus=143
 Restart=on-failure
 RestartSec=5

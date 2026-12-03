@@ -24,6 +24,22 @@ log() { printf '\033[0;36m[release %s]\033[0m %s\n' "$ID" "$*"; }
 PORT="$(grep -E '^SERVER_PORT=' "$ROOT/shared/.env" | cut -d= -f2- | tr -d '"')"
 [ -n "$PORT" ] || { echo "SERVER_PORT is not set in $ROOT/shared/.env" >&2; exit 1; }
 
+# Refuse a release built for a newer Java than the service runs, before
+# touching anything: otherwise the restart crash-loops (UnsupportedClassVersion)
+# and the site is down until the health check gives up and rolls back.
+if [ -f "$REL/JAVA_VERSION" ]; then
+    NEED="$(tr -dc '0-9' < "$REL/JAVA_VERSION")"
+    JAVA_BIN="$(systemctl show -p ExecStart --value "$APP" | sed -n 's/^{ path=\([^ ;]*\).*/\1/p')"
+    HAVE="$("${JAVA_BIN:-java}" -XshowSettings:properties -version 2>&1 \
+        | sed -n 's/^ *java\.specification\.version = \([0-9]*\).*/\1/p')"
+    if [ -n "$NEED" ] && [ -n "$HAVE" ] && [ "$HAVE" -lt "$NEED" ]; then
+        echo "This release needs Java $NEED but the $APP service runs Java $HAVE (${JAVA_BIN:-java})." >&2
+        echo "On the server, run: sudo bash deploy/mvp/add-app.sh $APP <domain> <port>" >&2
+        echo "(it installs Java $NEED and points the service at it). Nothing was changed." >&2
+        exit 1
+    fi
+fi
+
 PREVIOUS="$(readlink -f "$ROOT/current" 2>/dev/null || true)"
 
 switch_to() {
