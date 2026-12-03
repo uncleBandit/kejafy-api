@@ -27,6 +27,9 @@ import java.util.List;
  * even on a locked card: knowing "this is 2.3km from the point I searched"
  * doesn't reveal the listing's actual pin the way latitude/longitude would.
  *
+ * sellerId is on both cards so a guest can open the seller's profile;
+ * sellerName/sellerAvatarUrl only on unlocked ones, like the profile itself.
+ *
  * verified/verificationLevel and featured are shown on both locked and
  * unlocked cards. They reveal nothing about the listing's location, and
  * the verified badge is the main thing that should make a guest trust a
@@ -65,7 +68,10 @@ public record ListingFeedItemResponse(
         String neighbourhood,
         BigDecimal latitude,
         BigDecimal longitude,
-        Double distanceKm
+        Double distanceKm,
+        Long sellerId,
+        String sellerName,
+        String sellerAvatarUrl
 ) {
     public static ListingFeedItemResponse locked(Listing listing, boolean likedByMe) {
         return locked(listing, likedByMe, null);
@@ -88,7 +94,10 @@ public record ListingFeedItemResponse(
                 // priceCurrency, bedrooms, bathrooms, neighbourhood, latitude,
                 // longitude — all gated.
                 null, null, null, null, null, null, null, null, null, null, null,
-                distanceKm
+                distanceKm,
+                // The seller's id lets a guest open their profile (which is
+                // gated the same way); their name and photo need a sign-in.
+                listing.getAgent().getId(), null, null
         );
     }
 
@@ -120,7 +129,10 @@ public record ListingFeedItemResponse(
                 listing.getNeighbourhood(),
                 listing.getLatitude(),
                 listing.getLongitude(),
-                distanceKm
+                distanceKm,
+                listing.getAgent().getId(),
+                SellerProfileResponse.fullName(listing.getAgent()),
+                listing.getAgent().getAvatarUrl()
         );
     }
 }

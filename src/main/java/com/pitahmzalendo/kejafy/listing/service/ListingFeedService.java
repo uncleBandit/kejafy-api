@@ -1,5 +1,9 @@
 package com.pitahmzalendo.kejafy.listing.service;
 
+import com.pitahmzalendo.kejafy.listing.dto.response.SellerProfileResponse;
+import com.pitahmzalendo.kejafy.user.entity.UserRole;
+import com.pitahmzalendo.kejafy.user.repository.UserRepository;
+
 import com.pitahmzalendo.kejafy.listing.dto.request.ListingSearchFilter;
 import com.pitahmzalendo.kejafy.listing.dto.response.ListingFeedItemResponse;
 import com.pitahmzalendo.kejafy.listing.entity.Listing;
@@ -47,11 +51,14 @@ public class ListingFeedService {
 
     private final ListingRepository listingRepository;
     private final ListingLikeRepository listingLikeRepository;
+    private final UserRepository userRepository;
 
     public ListingFeedService(ListingRepository listingRepository,
-                              ListingLikeRepository listingLikeRepository) {
+                              ListingLikeRepository listingLikeRepository,
+                              UserRepository userRepository) {
         this.listingRepository = listingRepository;
         this.listingLikeRepository = listingLikeRepository;
+        this.userRepository = userRepository;
     }
 
     public Page<ListingFeedItemResponse> getFeed(User user, Pageable pageable) {
@@ -84,6 +91,39 @@ public class ListingFeedService {
         boolean unlocked = hasFullAccess(user);
         boolean likedByMe = user != null && listingLikeRepository.existsByListingAndUser(listing, user);
         return toResponse(listing, unlocked, likedByMe);
+    }
+
+    /**
+     * A seller's public profile. Only someone who sells (an approved seller,
+     * or anyone with a live listing) has one; a deactivated or suspended
+     * seller's profile is hidden the same way their listings are.
+     */
+    public SellerProfileResponse getSeller(Long sellerId, User user) {
+        User seller = publicSeller(sellerId);
+        long live = listingRepository.countPublicBySeller(sellerId, ListingStatus.PUBLISHED, false);
+        long verified = listingRepository.countPublicBySeller(sellerId, ListingStatus.PUBLISHED, true);
+        if (live == 0 && seller.getSellerType() == null && seller.getRole() != UserRole.AGENT) {
+            throw new ListingNotFoundException("Seller not found.");
+        }
+        return SellerProfileResponse.of(seller, hasFullAccess(user), live, verified);
+    }
+
+    /** The listings on a seller's profile: featured first, then newest; gated like the feed. */
+    public Page<ListingFeedItemResponse> getSellerListings(Long sellerId, User user, Pageable pageable) {
+        publicSeller(sellerId);
+        Page<Listing> page = listingRepository.findPublicBySeller(
+                sellerId, ListingStatus.PUBLISHED, LocalDateTime.now(),
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+        boolean unlocked = hasFullAccess(user);
+        Set<Long> likedIds = likedListingIds(user, page);
+        return page.map(listing -> toResponse(listing, unlocked, likedIds, null, null));
+    }
+
+    private User publicSeller(Long sellerId) {
+        return userRepository.findById(sellerId)
+                .filter(User::isActive)
+                .filter(u -> u.getSellerStanding() != SellerStanding.SUSPENDED)
+                .orElseThrow(() -> new ListingNotFoundException("Seller not found."));
     }
 
     /**
