@@ -1,6 +1,7 @@
 package com.pitahmzalendo.kejafy.agent.entity;
 
 
+import com.pitahmzalendo.kejafy.user.entity.SellerType;
 import com.pitahmzalendo.kejafy.user.entity.User;
 import jakarta.persistence.*;
 
@@ -36,6 +37,12 @@ public class AgentApplication {
     // alongside the document image so admins can cross-check it without
     // opening the file, and so it's searchable if the same document is
     // reused for a duplicate/fraudulent application.
+    // Nullable only because applications from before seller types existed
+    // have none; those were all agents (see getSellerType).
+    @Enumerated(EnumType.STRING)
+    @Column(name = "seller_type", length = 20)
+    private SellerType sellerType;
+
     @Column(name = "id_number", nullable = false, length = 50)
     private String idNumber;
 
@@ -74,9 +81,10 @@ public class AgentApplication {
         // JPA
     }
 
-    public AgentApplication(User applicant, String idNumber, String idDocumentFrontUrl,
+    public AgentApplication(User applicant, SellerType sellerType, String idNumber, String idDocumentFrontUrl,
                             String idDocumentBackUrl, String selfieUrl) {
         this.applicant = applicant;
+        this.sellerType = sellerType;
         this.idNumber = idNumber;
         this.idDocumentFrontUrl = idDocumentFrontUrl;
         this.idDocumentBackUrl = idDocumentBackUrl;
@@ -112,6 +120,10 @@ public class AgentApplication {
 
     public User getApplicant() {
         return applicant;
+    }
+
+    public SellerType getSellerType() {
+        return sellerType != null ? sellerType : SellerType.AGENT;
     }
 
     public String getIdNumber() {

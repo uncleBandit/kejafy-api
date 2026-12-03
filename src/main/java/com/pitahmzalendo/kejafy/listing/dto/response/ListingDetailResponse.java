@@ -4,6 +4,7 @@ import com.pitahmzalendo.kejafy.listing.entity.Listing;
 import com.pitahmzalendo.kejafy.listing.entity.ListingPurpose;
 import com.pitahmzalendo.kejafy.listing.entity.ListingStatus;
 import com.pitahmzalendo.kejafy.listing.entity.PropertyType;
+import com.pitahmzalendo.kejafy.listing.entity.VerificationLevel;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -12,7 +13,7 @@ import java.util.List;
 
 /**
  * The full record, including the exact GPS pin — only ever built for:
- * the owning agent, an admin, or (via ListingFeedService) a subscriber.
+ * the owning agent, an admin, or (via ListingFeedService) a signed-in user.
  * Never return this from an endpoint an unauthenticated or
  * non-subscribed customer can reach; use ListingFeedItemResponse there.
  *
@@ -39,6 +40,7 @@ public record ListingDetailResponse(
         ListingStatus status,
         String rejectionReason,
         boolean verified,
+        VerificationLevel verificationLevel,
         boolean flaggedForReview,
         long reportCount,
         long viewCount,
@@ -49,7 +51,9 @@ public record ListingDetailResponse(
         EnvironmentProfileResponse environmentProfile,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        LocalDateTime publishedAt
+        LocalDateTime publishedAt,
+        boolean featured,
+        LocalDateTime featuredUntil
 ) {
     public static ListingDetailResponse from(Listing listing) {
         return new ListingDetailResponse(
@@ -71,6 +75,7 @@ public record ListingDetailResponse(
                 listing.getStatus(),
                 listing.getRejectionReason(),
                 listing.isVerified(),
+                listing.getVerificationLevel(),
                 listing.isFlaggedForReview(),
                 listing.getReportCount(),
                 listing.getViewCount(),
@@ -81,7 +86,9 @@ public record ListingDetailResponse(
                 EnvironmentProfileResponse.from(listing.getEnvironmentProfile()),
                 listing.getCreatedAt(),
                 listing.getUpdatedAt(),
-                listing.getPublishedAt()
+                listing.getPublishedAt(),
+                listing.isFeatured(),
+                listing.getFeaturedUntil()
         );
     }
 }

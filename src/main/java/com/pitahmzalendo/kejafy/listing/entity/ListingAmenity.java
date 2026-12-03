@@ -13,8 +13,8 @@ import java.time.LocalDateTime;
  * why ListingAmenity is safe to show on a LOCKED feed card — see
  * ListingFeedItemResponse, which includes amenities/environmentProfile
  * on both locked() and unlocked(): "there's a hospital 600m away" is
- * exactly the kind of teaser that should make a non-subscriber want to
- * unlock the exact pin, not something that needs gating itself.
+ * exactly the kind of teaser that should make a guest want to sign in
+ * for the exact pin, not something that needs gating itself.
  *
  * externalPlaceId is reserved for a future places-API enrichment job
  * (see AmenitySource.PLACES_API): the natural dedupe key against that

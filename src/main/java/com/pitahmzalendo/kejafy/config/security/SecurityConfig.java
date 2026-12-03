@@ -90,7 +90,7 @@ public class SecurityConfig {
                         // gives them locked cards (no title/price/location).
                         .requestMatchers(HttpMethod.GET, "/api/v1/feed", "/api/v1/feed/**").permitAll()
                         // Reading a listing's questions is public (see CommentService);
-                        // posting one still needs a session and a subscription.
+                        // posting one needs a session (free — no subscription).
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings/*/comments").permitAll()
                         .anyRequest().authenticated()
                 )

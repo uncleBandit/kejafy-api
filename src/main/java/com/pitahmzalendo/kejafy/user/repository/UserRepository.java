@@ -1,5 +1,11 @@
 package com.pitahmzalendo.kejafy.user.repository;
 
+import com.pitahmzalendo.kejafy.user.entity.SellerStanding;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import java.util.Collection;
+
 
 import com.pitahmzalendo.kejafy.user.entity.User;
 import com.pitahmzalendo.kejafy.user.entity.UserRole;
@@ -23,4 +29,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findByActiveTrue();
 
     List<User> findByRoleAndActiveTrue(UserRole role);
+
+    @Query("select u.sellerStanding from User u where u.id = :id")
+    Optional<SellerStanding> findSellerStanding(@Param("id") Long id);
+
+    // A bulk update rather than a save: it doesn't bump User.version, so
+    // it can't make a concurrent profile edit fail with a version conflict.
+    @Modifying
+    @Query("update User u set u.sellerStanding = :standing where u.id = :id")
+    int updateSellerStanding(@Param("id") Long id, @Param("standing") SellerStanding standing);
+
+    @Query("select u.id from User u where u.sellerStanding in :standings")
+    List<Long> findIdsBySellerStandingIn(@Param("standings") Collection<SellerStanding> standings);
 }

@@ -9,6 +9,7 @@ import com.pitahmzalendo.kejafy.listing.dto.request.UpdateListingRequest;
 import com.pitahmzalendo.kejafy.listing.dto.response.ListingDetailResponse;
 import com.pitahmzalendo.kejafy.listing.service.ListingService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -129,7 +130,10 @@ public class ListingController {
     }
 
     @PostMapping("/{id}/submit")
-    @Operation(summary = "Submit for admin review — moves the listing to PENDING_REVIEW")
+    @Operation(summary = "Submit for admin review — moves the listing to PENDING_REVIEW",
+            description = "Counts toward the seller's plan limit (published + in review). " +
+                    "See GET /api/v1/subscriptions/me for the limit and current usage.")
+    @ApiResponse(responseCode = "402", description = "Plan's active-listing limit reached — offer an upgrade")
     public ResponseEntity<ListingDetailResponse> submit(
             @PathVariable Long id,
             @AuthenticationPrincipal KejafyOidcUser principal

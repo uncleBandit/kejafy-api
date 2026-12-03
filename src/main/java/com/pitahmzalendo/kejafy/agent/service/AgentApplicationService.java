@@ -6,6 +6,7 @@ import com.pitahmzalendo.kejafy.agent.entity.AgentApplicationStatus;
 import com.pitahmzalendo.kejafy.agent.exception.AgentApplicationException;
 import com.pitahmzalendo.kejafy.agent.repository.AgentApplicationRepository;
 import com.pitahmzalendo.kejafy.user.entity.User;
+import com.pitahmzalendo.kejafy.user.entity.SellerType;
 import com.pitahmzalendo.kejafy.user.entity.UserRole;
 import com.pitahmzalendo.kejafy.user.repository.UserRepository;
 import org.slf4j.Logger;
@@ -49,6 +50,7 @@ public class AgentApplicationService {
 
         AgentApplication application = new AgentApplication(
                 applicant,
+                request.sellerType() != null ? request.sellerType() : SellerType.AGENT,
                 request.idNumber(),
                 request.idDocumentFrontUrl(),
                 request.idDocumentBackUrl(),
@@ -80,6 +82,7 @@ public class AgentApplicationService {
 
         User applicant = application.getApplicant();
         applicant.setRole(UserRole.AGENT);
+        applicant.setSellerType(application.getSellerType());
         userRepository.save(applicant);
 
         log.info("Agent application approved, applicationId={}, applicantId={}, reviewerId={}",

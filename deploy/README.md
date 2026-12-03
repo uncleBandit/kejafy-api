@@ -44,7 +44,7 @@ The server must already be set up with HolidayHub's `deploy/mvp/server-setup.sh`
    sudo DEPLOY_USER=ubuntu bash add-app.sh kejafy kejafy.unclecanvas.com 8081
    nano /var/www/kejafy/shared/.env
    ```
-   - The script installs Java 21 if it's missing.
+   - The script installs the Temurin Java 25 runtime from Eclipse Adoptium's signed APT repository if Java 25 is missing.
    - It also creates the database and user, a systemd service, nginx, HTTPS, log rotation, and a sudoers rule so the deploy user can restart the service.
    - The port (here `8081`) must be unused by any other app on the server.
    - In `.env`, fill in the Google, M-Pesa and Stripe keys. The database password, Redis database index, CORS origin and callback URL are already filled in.

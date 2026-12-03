@@ -11,22 +11,69 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+import java.util.Collection;
 
 public interface ListingRepository extends JpaRepository<Listing, Long> {
 
     Page<Listing> findByAgentOrderByCreatedAtDesc(User agent, Pageable pageable);
 
+    long countByAgentAndStatusIn(User agent, Collection<ListingStatus> statuses);
+
     Page<Listing> findByStatusOrderByPublishedAtDesc(ListingStatus status, Pageable pageable);
 
     Page<Listing> findByStatusOrderBySubmittedAtAsc(ListingStatus status, Pageable pageable);
 
-    // Flagged listings (see Listing.flaggedForReview) are pulled out of
-    // every public-facing read even while status is still PUBLISHED —
-    // renamed from findByStatusOrderByPublishedAtDesc when the fraud
-    // flag was added; update ListingFeedService's call site if you
-    // rename this again.
-    Page<Listing> findByStatusAndFlaggedForReviewFalseOrderByPublishedAtDesc(
-            ListingStatus status, Pageable pageable);
+    /**
+     * Every public read here also hides listings whose seller is SUSPENDED
+     * (see StandingService); they come back when the suspension ends.
+     *
+     * The main feed: currently featured listings first (verified AND
+     * unexpired featured time; see Listing.featuredUntil), then everything
+     * newest first. Flagged
+     * listings (see Listing.flaggedForReview) are left out of every public
+     * read even while status is still PUBLISHED. now is passed in rather
+     * than using the database clock, because featured_until is written
+     * from the JVM's LocalDateTime.
+     */
+    @Query(
+            value = """
+                    SELECT l FROM Listing l
+                    WHERE l.status = :status AND l.flaggedForReview = false
+                      AND (l.agent.sellerStanding IS NULL OR l.agent.sellerStanding <> com.pitahmzalendo.kejafy.user.entity.SellerStanding.SUSPENDED)
+                    ORDER BY CASE WHEN l.verified = true AND l.featuredUntil > :now THEN 0 ELSE 1 END,
+                             l.publishedAt DESC
+                    """,
+            countQuery = """
+                    SELECT count(l) FROM Listing l
+                    WHERE l.status = :status AND l.flaggedForReview = false
+                      AND (l.agent.sellerStanding IS NULL OR l.agent.sellerStanding <> com.pitahmzalendo.kejafy.user.entity.SellerStanding.SUSPENDED)
+                    """
+    )
+    Page<Listing> findFeedFeaturedFirst(@Param("status") ListingStatus status,
+                                        @Param("now") LocalDateTime now,
+                                        Pageable pageable);
+
+    /** Only listings featured right now (verified, with featured time left), latest featured-until first. */
+    @Query(
+            value = """
+                    SELECT l FROM Listing l
+                    WHERE l.status = :status AND l.flaggedForReview = false
+                      AND (l.agent.sellerStanding IS NULL OR l.agent.sellerStanding <> com.pitahmzalendo.kejafy.user.entity.SellerStanding.SUSPENDED)
+                      AND l.verified = true AND l.featuredUntil > :now
+                    ORDER BY l.featuredUntil DESC
+                    """,
+            countQuery = """
+                    SELECT count(l) FROM Listing l
+                    WHERE l.status = :status AND l.flaggedForReview = false
+                      AND (l.agent.sellerStanding IS NULL OR l.agent.sellerStanding <> com.pitahmzalendo.kejafy.user.entity.SellerStanding.SUSPENDED)
+                      AND l.verified = true AND l.featuredUntil > :now
+                    """
+    )
+    Page<Listing> findFeatured(@Param("status") ListingStatus status,
+                               @Param("now") LocalDateTime now,
+                               Pageable pageable);
 
     // Admin moderation queue for ReportService's auto-flag outcome —
     // oldest flag first, so the listing that's been sitting flagged
@@ -65,7 +112,7 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
      * always-on tiebreaker.
      *
      * flagged_for_review is excluded here the same way
-     * findByStatusAndFlaggedForReviewFalseOrderByPublishedAtDesc excludes
+     * findFeedFeaturedFirst excludes
      * it for the plain feed — status alone isn't enough once a listing's
      * been auto-flagged (see Listing.flaggedForReview javadoc), and this
      * query used to miss that, which meant a flagged listing could still
@@ -81,12 +128,17 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
      * requireAmenityType is an EXISTS against listing_amenities rather
      * than a join, so it can't multiply result rows if a listing has
      * more than one amenity of a type search doesn't even care about.
+     *
+     * With sort=NEWEST (the default), currently featured listings
+     * (verified, with featured time left) come first. Price and distance sorts ignore featuring, so a buyer who
+     * asked for "cheapest" gets exactly that.
      */
     @Query(
             value = """
                     SELECT l.* FROM listings l
                     WHERE l.status = 'PUBLISHED'
                       AND l.flagged_for_review = false
+                      AND NOT EXISTS (SELECT 1 FROM users su WHERE su.id = l.agent_id AND su.seller_standing = 'SUSPENDED')
                       AND (:propertyType IS NULL OR l.property_type = :propertyType)
                       AND (:purpose IS NULL OR l.purpose = :purpose)
                       AND (:minPrice IS NULL OR l.price_amount >= :minPrice)
@@ -115,6 +167,7 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
                             )))) <= :radiusKm
                           )
                     ORDER BY
+                      CASE WHEN :sort = 'NEWEST' AND l.verified = true AND l.featured_until > :now THEN 0 ELSE 1 END ASC,
                       CASE WHEN :sort = 'PRICE_ASC' THEN l.price_amount END ASC,
                       CASE WHEN :sort = 'PRICE_DESC' THEN l.price_amount END DESC,
                       CASE WHEN :sort = 'DISTANCE' THEN
@@ -130,6 +183,7 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
                     SELECT count(*) FROM listings l
                     WHERE l.status = 'PUBLISHED'
                       AND l.flagged_for_review = false
+                      AND NOT EXISTS (SELECT 1 FROM users su WHERE su.id = l.agent_id AND su.seller_standing = 'SUSPENDED')
                       AND (:propertyType IS NULL OR l.property_type = :propertyType)
                       AND (:purpose IS NULL OR l.purpose = :purpose)
                       AND (:minPrice IS NULL OR l.price_amount >= :minPrice)
@@ -179,6 +233,7 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
             @Param("minPowerReliability") Integer minPowerReliability,
             @Param("requireAmenityType") String requireAmenityType,
             @Param("sort") String sort,
+            @Param("now") LocalDateTime now,
             Pageable pageable
     );
 }

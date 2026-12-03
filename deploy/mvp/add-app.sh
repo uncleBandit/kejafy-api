@@ -8,7 +8,7 @@
 #   sudo bash add-app.sh kejafy kejafy.unclecanvas.com 8081
 #
 # Creates, for this app only:
-#   Java 21 runtime                              (installed once, shared)
+#   Java 25 runtime                              (installed once, shared)
 #   /var/www/<app>/{releases,current,shared}     releases + shared .env and logs
 #   a PostgreSQL database and user               (password written to shared/.env)
 #   a systemd service                            <app>.service, java -jar current/app.jar
@@ -41,12 +41,21 @@ ROOT="/var/www/$APP"
 DB="${APP//-/_}"
 SCHEME=$([ "$TLS" = true ] && echo https || echo http)
 
-log "Java 21…"
-if ! java -version 2>&1 | grep -q '"21'; then
-    # Try the cached package lists first: an unrelated third-party repo
-    # (e.g. a PPA that changed its Label) can make `apt-get update` fail.
-    apt-get install -y openjdk-21-jre-headless \
-        || { apt-get update -y; apt-get install -y openjdk-21-jre-headless; }
+log "Java 25…"
+if ! java -version 2>&1 | grep -q '"25'; then
+    # Ubuntu LTS repositories may not yet provide Java 25. Use Eclipse
+    # Adoptium's signed APT repository for a maintained Temurin runtime.
+    apt-get update -y
+    apt-get install -y ca-certificates wget gpg
+    install -d -m 0755 /etc/apt/keyrings
+    wget -qO- https://packages.adoptium.net/artifactory/api/gpg/key/public \
+        | gpg --dearmor --yes -o /etc/apt/keyrings/adoptium.gpg
+    chmod a+r /etc/apt/keyrings/adoptium.gpg
+    . /etc/os-release
+    echo "deb [signed-by=/etc/apt/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb ${VERSION_CODENAME} main" \
+        > /etc/apt/sources.list.d/adoptium.list
+    apt-get update -y
+    apt-get install -y temurin-25-jre
 fi
 
 log "Folders…"
