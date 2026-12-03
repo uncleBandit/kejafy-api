@@ -10,7 +10,6 @@ import com.pitahmzalendo.kejafy.listing.exception.CommentNotFoundException;
 import com.pitahmzalendo.kejafy.listing.exception.ListingNotFoundException;
 import com.pitahmzalendo.kejafy.listing.repository.CommentRepository;
 import com.pitahmzalendo.kejafy.listing.repository.ListingRepository;
-import com.pitahmzalendo.kejafy.subscription.service.SubscriptionService;
 import com.pitahmzalendo.kejafy.user.entity.User;
 import com.pitahmzalendo.kejafy.user.entity.UserRole;
 import org.slf4j.Logger;
@@ -21,12 +20,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Reading a listing's comments is public — no subscription check, ever
- * (see getComments). Posting is gated: an active subscription, OR being
- * the listing's own agent (an agent must be able to answer questions on
- * their own listing without "subscribing" to their own inventory), OR
- * an admin. That's the one place the gate lives — don't duplicate the
- * check in the controller.
+ * Reading a listing's comments is public (see getComments). Posting needs
+ * only a signed-in account, which the controller's security already
+ * requires; seekers don't pay to ask questions.
  */
 @Service
 @Transactional
@@ -36,14 +32,11 @@ public class CommentService {
 
     private final CommentRepository commentRepository;
     private final ListingRepository listingRepository;
-    private final SubscriptionService subscriptionService;
 
     public CommentService(CommentRepository commentRepository,
-                          ListingRepository listingRepository,
-                          SubscriptionService subscriptionService) {
+                          ListingRepository listingRepository) {
         this.commentRepository = commentRepository;
         this.listingRepository = listingRepository;
-        this.subscriptionService = subscriptionService;
     }
 
     public Comment addComment(Long listingId, User author, CreateCommentRequest request) {
@@ -54,10 +47,6 @@ public class CommentService {
             throw new CommentException("Comments are only open on published listings.");
         }
 
-        if (!canPost(listing, author)) {
-            throw new CommentAccessException(
-                    "An active subscription is required to comment on listings.");
-        }
 
         Comment parent = resolveParent(listing, request.parentCommentId());
 
@@ -97,12 +86,6 @@ public class CommentService {
         Listing listing = comment.getListing();
         listing.decrementCommentCount();
         listingRepository.save(listing);
-    }
-
-    private boolean canPost(Listing listing, User author) {
-        return subscriptionService.hasActiveSubscription(author)
-                || listing.isOwnedBy(author)
-                || author.getRole() == UserRole.ADMIN;
     }
 
     private Comment resolveParent(Listing listing, Long parentCommentId) {

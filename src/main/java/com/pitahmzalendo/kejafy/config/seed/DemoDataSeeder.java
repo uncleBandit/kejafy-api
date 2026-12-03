@@ -27,16 +27,21 @@ import com.pitahmzalendo.kejafy.report.entity.Report;
 import com.pitahmzalendo.kejafy.report.entity.ReportReason;
 import com.pitahmzalendo.kejafy.report.entity.ReportStatus;
 import com.pitahmzalendo.kejafy.report.repository.ReportRepository;
+import com.pitahmzalendo.kejafy.subscription.config.SubscriptionProperties;
+import com.pitahmzalendo.kejafy.subscription.repository.SellerPlanRepository;
+import com.pitahmzalendo.kejafy.listing.entity.VerificationLevel;
+import com.pitahmzalendo.kejafy.verification.entity.ListingVerificationEvent;
+import com.pitahmzalendo.kejafy.verification.entity.VerificationEvidence;
+import com.pitahmzalendo.kejafy.verification.repository.ListingVerificationEventRepository;
 import com.pitahmzalendo.kejafy.subscription.entity.Subscription;
-import com.pitahmzalendo.kejafy.subscription.entity.SubscriptionPlan;
 import com.pitahmzalendo.kejafy.subscription.entity.SubscriptionStatus;
 import com.pitahmzalendo.kejafy.subscription.repository.SubscriptionRepository;
+import com.pitahmzalendo.kejafy.user.entity.SellerType;
 import com.pitahmzalendo.kejafy.user.entity.User;
 import com.pitahmzalendo.kejafy.user.entity.UserRole;
 import com.pitahmzalendo.kejafy.user.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -46,6 +51,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.util.Set;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -59,7 +65,7 @@ import java.util.Random;
 /**
  * Fills an empty database with realistic demo data so the app looks like a
  * live marketplace: agents (and the admin who approved them), customers with
- * and without subscriptions, published listings across Nairobi, Mombasa and
+ * on free and paid seller plans, customers, published listings across Nairobi, Mombasa and
  * Kisumu with videos, nearby amenities and environment scores, plus likes,
  * comments, chats, payments and reports — and listings in every other
  * status, so the agent and admin queues aren't empty either.
@@ -94,9 +100,9 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final ReportRepository reportRepository;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactionTemplate;
-    private final BigDecimal monthlyPrice;
-    private final BigDecimal yearlyPrice;
-    private final String subscriptionCurrency;
+    private final SellerPlanRepository sellerPlanRepository;
+    private final ListingVerificationEventRepository verificationEventRepository;
+    private final SubscriptionProperties subscriptionProperties;
 
     // Fixed seed: the same "random" likes and view counts on every run.
     private final Random random = new Random(42);
@@ -114,9 +120,9 @@ public class DemoDataSeeder implements ApplicationRunner {
                           ReportRepository reportRepository,
                           JdbcTemplate jdbc,
                           PlatformTransactionManager transactionManager,
-                          @Value("${app.subscription.pricing.monthly}") BigDecimal monthlyPrice,
-                          @Value("${app.subscription.pricing.yearly}") BigDecimal yearlyPrice,
-                          @Value("${app.subscription.pricing.currency}") String subscriptionCurrency) {
+                          SellerPlanRepository sellerPlanRepository,
+                          ListingVerificationEventRepository verificationEventRepository,
+                          SubscriptionProperties subscriptionProperties) {
         this.userRepository = userRepository;
         this.agentApplicationRepository = agentApplicationRepository;
         this.listingRepository = listingRepository;
@@ -129,9 +135,9 @@ public class DemoDataSeeder implements ApplicationRunner {
         this.reportRepository = reportRepository;
         this.jdbc = jdbc;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
-        this.monthlyPrice = monthlyPrice;
-        this.yearlyPrice = yearlyPrice;
-        this.subscriptionCurrency = subscriptionCurrency;
+        this.sellerPlanRepository = sellerPlanRepository;
+        this.verificationEventRepository = verificationEventRepository;
+        this.subscriptionProperties = subscriptionProperties;
     }
 
     @Override
@@ -162,7 +168,12 @@ public class DemoDataSeeder implements ApplicationRunner {
         agents.put("david", user("David", "Mutua", "david.mutua", "+254712345604", UserRole.AGENT, 90, 33));
         agents.put("grace", user("Grace", "Njeri", "grace.njeri", "+254712345605", UserRole.AGENT, 85, 44));
         agents.put("tom", user("Tom", "Kiptoo", "tom.kiptoo", "+254712345606", UserRole.AGENT, 20, 51));
-        agents.values().forEach(agent -> approvedApplication(agent, admin));
+        approvedApplication(agents.get("wanjiru"), SellerType.AGENT, admin);
+        approvedApplication(agents.get("brian"), SellerType.AGENT, admin);
+        approvedApplication(agents.get("amina"), SellerType.AGENT, admin);
+        approvedApplication(agents.get("david"), SellerType.DEVELOPER, admin);
+        approvedApplication(agents.get("grace"), SellerType.OWNER, admin);
+        approvedApplication(agents.get("tom"), SellerType.OWNER, admin);
 
         Map<String, User> customers = new LinkedHashMap<>();
         customers.put("kevin", user("Kevin", "Mwangi", "kevin.mwangi", "+254722100201", UserRole.CUSTOMER, 60, 15));
@@ -175,14 +186,14 @@ public class DemoDataSeeder implements ApplicationRunner {
         customers.put("esther", user("Esther", "Nduta", "esther.nduta", "+254722100208", UserRole.CUSTOMER, 18, 9));
 
         // Agent applications still in the admin queue / turned down.
-        agentApplicationRepository.save(new AgentApplication(customers.get("samuel"), "31245678",
+        agentApplicationRepository.save(new AgentApplication(customers.get("samuel"), SellerType.OWNER, "31245678",
                 placeholderDoc("ID+Front"), placeholderDoc("ID+Back"), placeholderDoc("Selfie")));
-        AgentApplication rejected = new AgentApplication(customers.get("esther"), "29876543",
+        AgentApplication rejected = new AgentApplication(customers.get("esther"), SellerType.AGENT, "29876543",
                 placeholderDoc("ID+Front"), null, null);
         rejected.reject(admin, "The ID photo is too blurry to read. Please upload a clearer photo and apply again.");
         agentApplicationRepository.save(rejected);
 
-        seedSubscriptions(customers);
+        seedSubscriptions(agents);
 
         List<Listing> published = new ArrayList<>();
         for (int i = 0; i < PUBLISHED.size(); i++) {
@@ -190,8 +201,14 @@ public class DemoDataSeeder implements ApplicationRunner {
             Listing listing = listing(spec, agents.get(spec.agent()));
             listing.submitForReview();
             listing.publish();
-            if (spec.verified()) listing.verify();
+            if (spec.verified()) listing.verify(VerificationLevel.DOCUMENTS_CHECKED);
             published.add(listingRepository.save(listing));
+            if (spec.verified()) {
+                verificationEventRepository.save(ListingVerificationEvent.verified(listing,
+                        VerificationLevel.DOCUMENTS_CHECKED,
+                        Set.of(VerificationEvidence.OWNERSHIP_DOCUMENT, VerificationEvidence.MEDIA_MATCHES_PROPERTY),
+                        List.of(), "Demo data: title deed and listing video checked.", admin));
+            }
             // Newest first in the feed: spread publish dates over ~5 weeks.
             backdateListing(listing, i * 1.6 + 0.2, 300 + random.nextInt(2700));
         }
@@ -226,34 +243,47 @@ public class DemoDataSeeder implements ApplicationRunner {
         return saved;
     }
 
-    private void approvedApplication(User agent, User admin) {
-        AgentApplication application = new AgentApplication(agent, String.valueOf(20000000 + agent.getId() * 7919),
+    private void approvedApplication(User agent, SellerType sellerType, User admin) {
+        agent.setSellerType(sellerType);
+        AgentApplication application = new AgentApplication(agent, sellerType, String.valueOf(20000000 + agent.getId() * 7919),
                 placeholderDoc("ID+Front"), placeholderDoc("ID+Back"), placeholderDoc("Selfie"));
         application.approve(admin);
         agentApplicationRepository.save(application);
     }
 
-    private void seedSubscriptions(Map<String, User> customers) {
-        subscription(customers.get("kevin"), SubscriptionPlan.YEARLY, 40, "SLK4H7XQ2P");
-        subscription(customers.get("faith"), SubscriptionPlan.MONTHLY, 10, "SLM8D2RT5K");
-        subscription(customers.get("peter"), SubscriptionPlan.MONTHLY, 3, "SLN3F9WB7C");
+    /**
+     * Sellers pay, seekers don't. Plans are picked against each seller's
+     * demo listing count: wanjiru and david are inside their paid limits,
+     * brian's Starter lapsed so he's over the free limit (listings stay
+     * live, but he can't submit more), grace and tom are on the free tier,
+     * and amina backed out at the M-Pesa prompt.
+     */
+    private void seedSubscriptions(Map<String, User> agents) {
+        subscription(agents.get("wanjiru"), "STARTER", 12, "SLK4H7XQ2P");
+        subscription(agents.get("david"), "PROFESSIONAL", 3, "SLM8D2RT5K");
 
-        Subscription lapsed = subscription(customers.get("mercy"), SubscriptionPlan.MONTHLY, 50, "SKP6J1VN4E");
+        Subscription lapsed = subscription(agents.get("brian"), "STARTER", 45, "SKP6J1VN4E");
         lapsed.setStatus(SubscriptionStatus.EXPIRED);
 
-        // A customer who started paying and backed out at the M-Pesa prompt.
-        PaymentTransaction abandoned = new PaymentTransaction(customers.get("james"), SubscriptionPlan.MONTHLY,
-                PaymentProvider.MPESA, monthlyPrice, subscriptionCurrency, customers.get("james").getPhoneNumber());
+        PaymentTransaction abandoned = PaymentTransaction.forPlan(agents.get("amina"), "STARTER", 1,
+                PaymentProvider.MPESA, priceOf("STARTER"), subscriptionProperties.getCurrency(),
+                agents.get("amina").getPhoneNumber());
         abandoned.markFailed("Request cancelled by user");
         paymentTransactionRepository.save(abandoned);
     }
 
-    private Subscription subscription(User user, SubscriptionPlan plan, int startedDaysAgo, String mpesaReceipt) {
-        Instant start = Instant.now().minus(Duration.ofDays(startedDaysAgo));
-        Instant end = start.plus(Duration.ofDays(plan == SubscriptionPlan.YEARLY ? 365 : 30));
+    private BigDecimal priceOf(String planCode) {
+        return sellerPlanRepository.findByCode(planCode)
+                .orElseThrow(() -> new IllegalStateException("Plan " + planCode + " missing; SubscriptionBootstrap should have created it"))
+                .getPrice();
+    }
 
-        PaymentTransaction payment = new PaymentTransaction(user, plan, PaymentProvider.MPESA,
-                plan == SubscriptionPlan.YEARLY ? yearlyPrice : monthlyPrice, subscriptionCurrency, user.getPhoneNumber());
+    private Subscription subscription(User user, String plan, int startedDaysAgo, String mpesaReceipt) {
+        Instant start = Instant.now().minus(Duration.ofDays(startedDaysAgo));
+        Instant end = start.plus(Duration.ofDays(30));
+
+        PaymentTransaction payment = PaymentTransaction.forPlan(user, plan, 1, PaymentProvider.MPESA,
+                priceOf(plan), subscriptionProperties.getCurrency(), user.getPhoneNumber());
         payment.markSucceeded(mpesaReceipt);
         paymentTransactionRepository.save(payment);
 
@@ -384,8 +414,6 @@ public class DemoDataSeeder implements ApplicationRunner {
     }
 
     private void seedComments(List<Listing> published, Map<String, User> customers) {
-        // Only subscribers can post comments (see CommentService); Mercy's
-        // comments date from before her subscription lapsed.
         List<User> people = List.of(customers.get("kevin"), customers.get("faith"),
                 customers.get("peter"), customers.get("mercy"));
         for (int i = 0; i < published.size(); i++) {

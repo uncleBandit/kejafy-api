@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 @RequestMapping("/api/v1/listings/{listingId}/comments")
-@Tag(name = "Comments", description = "Public reads; posting requires an active subscription or listing ownership")
+@Tag(name = "Comments", description = "Public reads; any signed-in user can post")
 @SecurityRequirement(name = "sessionCookie")
 public class CommentController {
 
@@ -37,7 +37,7 @@ public class CommentController {
     }
 
     @GetMapping
-    @Operation(summary = "Read a listing's comments, oldest first — open to everyone, subscribed or not")
+    @Operation(summary = "Read a listing's comments, oldest first — open to everyone, signed in or not")
     public ResponseEntity<Page<CommentResponse>> getComments(
             @PathVariable Long listingId,
             @PageableDefault(size = 20) Pageable pageable
@@ -50,10 +50,9 @@ public class CommentController {
     @PostMapping
     @Operation(
             summary = "Post a comment or reply",
-            description = "Requires an active subscription, unless the caller is the listing's own agent or an admin."
+            description = "Any signed-in user can post; free for seekers."
     )
     @ApiResponse(responseCode = "201", description = "Comment posted")
-    @ApiResponse(responseCode = "403", description = "No active subscription")
     public ResponseEntity<CommentResponse> addComment(
             @PathVariable Long listingId,
             @AuthenticationPrincipal KejafyOidcUser principal,

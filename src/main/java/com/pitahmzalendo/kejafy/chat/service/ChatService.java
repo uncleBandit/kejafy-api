@@ -14,7 +14,6 @@ import com.pitahmzalendo.kejafy.listing.entity.Listing;
 import com.pitahmzalendo.kejafy.listing.entity.ListingStatus;
 import com.pitahmzalendo.kejafy.listing.exception.ListingNotFoundException;
 import com.pitahmzalendo.kejafy.listing.repository.ListingRepository;
-import com.pitahmzalendo.kejafy.subscription.service.SubscriptionService;
 import com.pitahmzalendo.kejafy.user.entity.User;
 import com.pitahmzalendo.kejafy.user.entity.UserRole;
 import org.slf4j.Logger;
@@ -25,14 +24,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Chat is the other half of the subscriber value prop alongside exact
- * location (see ListingFeedItemResponse): a CUSTOMER needs an active
- * subscription to START a thread with an agent, AND to keep sending
- * once one exists — re-checked on every send, not just at creation, so
- * a lapsed subscription actually stops new outbound messages rather
- * than only blocking the first one. The AGENT side is never gated: once
- * a customer has legitimately opened a thread, the agent must always be
- * able to reply.
+ * Seekers contact sellers here for free: any signed-in CUSTOMER can start
+ * a thread about a published listing and keep messaging. These enquiries
+ * are what sellers pay for, so neither side is gated on a subscription.
  */
 @Service
 @Transactional
@@ -43,16 +37,13 @@ public class ChatService {
     private final ConversationRepository conversationRepository;
     private final MessageRepository messageRepository;
     private final ListingRepository listingRepository;
-    private final SubscriptionService subscriptionService;
 
     public ChatService(ConversationRepository conversationRepository,
                        MessageRepository messageRepository,
-                       ListingRepository listingRepository,
-                       SubscriptionService subscriptionService) {
+                       ListingRepository listingRepository) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
         this.listingRepository = listingRepository;
-        this.subscriptionService = subscriptionService;
     }
 
     /**
@@ -74,8 +65,6 @@ public class ChatService {
         if (agent.getId().equals(customer.getId())) {
             throw new ChatException("You can't start a conversation with yourself.");
         }
-
-        requireCanInitiate(customer);
 
         Conversation conversation = conversationRepository.findByCustomerAndAgent(customer, agent)
                 .orElseGet(() -> {
@@ -115,12 +104,6 @@ public class ChatService {
 
     public Message sendMessage(Long conversationId, User sender, SendMessageRequest request) {
         Conversation conversation = requireParticipant(conversationId, sender);
-
-        boolean senderIsCustomer = conversation.getCustomer().getId().equals(sender.getId());
-        if (senderIsCustomer) {
-            requireCanInitiate(sender);
-        }
-
         return appendMessage(conversation, sender, request.body());
     }
 
@@ -129,17 +112,6 @@ public class ChatService {
         conversation.touch();
         conversationRepository.save(conversation);
         return message;
-    }
-
-    /** ADMIN bypasses the subscription check (support/moderation access); every other customer needs one. */
-    private void requireCanInitiate(User customer) {
-        if (customer.getRole() == UserRole.ADMIN) {
-            return;
-        }
-        if (!subscriptionService.hasActiveSubscription(customer)) {
-            throw new ChatAccessException(
-                    "An active subscription is required to chat with agents.");
-        }
     }
 
     private Conversation requireParticipant(Long conversationId, User user) {

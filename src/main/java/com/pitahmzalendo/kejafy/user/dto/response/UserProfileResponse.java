@@ -1,6 +1,7 @@
 package com.pitahmzalendo.kejafy.user.dto.response;
 
 
+import com.pitahmzalendo.kejafy.user.entity.SellerType;
 import com.pitahmzalendo.kejafy.user.entity.User;
 import com.pitahmzalendo.kejafy.user.entity.UserRole;
 
@@ -11,7 +12,8 @@ public record UserProfileResponse(
         String email,
         String phoneNumber,
         String avatarUrl,
-        UserRole role
+        UserRole role,
+        SellerType sellerType
 ) {
     public static UserProfileResponse from(User user) {
         return new UserProfileResponse(
@@ -21,7 +23,8 @@ public record UserProfileResponse(
                 user.getEmail(),
                 user.getPhoneNumber(),
                 user.getAvatarUrl(),
-                user.getRole()
+                user.getRole(),
+                user.getSellerType()
         );
     }
 }

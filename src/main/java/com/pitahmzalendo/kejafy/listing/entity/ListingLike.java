@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
  * One row per (user, listing) like — the unique constraint is what makes
  * "double tap to like" idempotent: a repeat like is a no-op, not a second
  * row. Liking is intentionally NOT gated on subscription; it's one of the
- * few things a non-subscriber can do besides watch.
+ * few things a signed-out guest's card still shows besides videos.
  */
 @Entity
 @Table(

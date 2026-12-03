@@ -10,15 +10,15 @@ import com.pitahmzalendo.kejafy.listing.exception.ListingNotFoundException;
 import com.pitahmzalendo.kejafy.listing.repository.ListingLikeRepository;
 import com.pitahmzalendo.kejafy.listing.repository.ListingRepository;
 import com.pitahmzalendo.kejafy.listing.util.GeoUtils;
-import com.pitahmzalendo.kejafy.subscription.service.SubscriptionService;
+import com.pitahmzalendo.kejafy.user.entity.SellerStanding;
 import com.pitahmzalendo.kejafy.user.entity.User;
-import com.pitahmzalendo.kejafy.user.entity.UserRole;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -32,12 +32,14 @@ import java.util.stream.Collectors;
  * reference for the new search() method and diff the rest rather than
  * overwriting blind.
  *
- * The gate itself: PUBLISHED listings are visible to everyone, but only
- * a subscriber (or an ADMIN, same carve-out ChatService uses) gets the
- * unlocked card — title/description/price/exact location. Everyone else
- * gets locked(): id, videos, like/comment counts, and now optionally
- * distanceKm when the request was a geo search. That includes signed-out
- * guests, who reach these methods with a null user.
+ * The gate itself: PUBLISHED listings are visible to everyone, and any
+ * signed-in user gets the unlocked card — title/description/price/exact
+ * location — for free. Seekers don't pay; sellers do (see
+ * SubscriptionService). Signed-out guests, who reach these methods with
+ * a null user, get locked(): id, videos, like/comment counts, and
+ * optionally distanceKm when the request was a geo search. Signing up is
+ * free, so this only keeps exact pins away from anonymous scrapers and
+ * nudges guests to create an account.
  */
 @Service
 @Transactional(readOnly = true)
@@ -45,19 +47,28 @@ public class ListingFeedService {
 
     private final ListingRepository listingRepository;
     private final ListingLikeRepository listingLikeRepository;
-    private final SubscriptionService subscriptionService;
 
     public ListingFeedService(ListingRepository listingRepository,
-                              ListingLikeRepository listingLikeRepository,
-                              SubscriptionService subscriptionService) {
+                              ListingLikeRepository listingLikeRepository) {
         this.listingRepository = listingRepository;
         this.listingLikeRepository = listingLikeRepository;
-        this.subscriptionService = subscriptionService;
     }
 
     public Page<ListingFeedItemResponse> getFeed(User user, Pageable pageable) {
-        Page<Listing> page = listingRepository.findByStatusAndFlaggedForReviewFalseOrderByPublishedAtDesc(
-                ListingStatus.PUBLISHED, pageable);
+        // Page/size only: ordering (featured first, then newest) is fixed in the query.
+        Page<Listing> page = listingRepository.findFeedFeaturedFirst(
+                ListingStatus.PUBLISHED, LocalDateTime.now(),
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+        boolean unlocked = hasFullAccess(user);
+        Set<Long> likedIds = likedListingIds(user, page);
+        return page.map(listing -> toResponse(listing, unlocked, likedIds, null, null));
+    }
+
+    /** Listings featured right now, for the app's featured strip. */
+    public Page<ListingFeedItemResponse> getFeatured(User user, Pageable pageable) {
+        Page<Listing> page = listingRepository.findFeatured(
+                ListingStatus.PUBLISHED, LocalDateTime.now(),
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
         boolean unlocked = hasFullAccess(user);
         Set<Long> likedIds = likedListingIds(user, page);
         return page.map(listing -> toResponse(listing, unlocked, likedIds, null, null));
@@ -67,6 +78,7 @@ public class ListingFeedService {
         Listing listing = listingRepository.findById(id)
                 .filter(l -> l.getStatus() == ListingStatus.PUBLISHED)
                 .filter(l -> !l.isFlaggedForReview())
+                .filter(l -> l.getAgent().getSellerStanding() != SellerStanding.SUSPENDED)
                 .orElseThrow(() -> new ListingNotFoundException("Listing not found."));
 
         boolean unlocked = hasFullAccess(user);
@@ -77,10 +89,9 @@ public class ListingFeedService {
     /**
      * Geo/radius + attribute search — GET /api/v1/feed/search. Same
      * locked/unlocked gating as getFeed; the filter itself (price range,
-     * bedrooms, property type, radius) applies before the subscription
-     * gate, so a non-subscriber can narrow down candidates by area and
-     * budget and see locked cards, without ever getting the exact pin
-     * for a listing they haven't paid to unlock.
+     * bedrooms, property type, radius) applies before the sign-in gate,
+     * so a guest can narrow down candidates by area and budget and see
+     * locked cards, without getting the exact pin until they sign in.
      */
     public Page<ListingFeedItemResponse> search(User user, ListingSearchFilter filter, Pageable pageable) {
         validate(filter);
@@ -104,6 +115,7 @@ public class ListingFeedService {
                 filter.minPowerReliability(),
                 filter.requireAmenityType() != null ? filter.requireAmenityType().name() : null,
                 (filter.sort() != null ? filter.sort() : com.pitahmzalendo.kejafy.listing.entity.ListingSearchSort.NEWEST).name(),
+                LocalDateTime.now(),
                 // Page/size only. The endpoint's own ?sort=PRICE_ASC|DISTANCE|… param
                 // also binds to Pageable's sort, and Spring Data would append it to
                 // the native query as "order by l.DISTANCE" (invalid SQL). Ordering
@@ -146,10 +158,7 @@ public class ListingFeedService {
     // guests always get locked cards and never have likes.
 
     private boolean hasFullAccess(User user) {
-        if (user == null) {
-            return false;
-        }
-        return user.getRole() == UserRole.ADMIN || subscriptionService.hasActiveSubscription(user);
+        return user != null;
     }
 
     private Set<Long> likedListingIds(User user, Page<Listing> page) {

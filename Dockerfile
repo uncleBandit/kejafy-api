@@ -9,7 +9,7 @@
 # ===========================================================================
 # Stage 1 — Build the jar
 # ===========================================================================
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 
 WORKDIR /build
 
@@ -29,7 +29,7 @@ RUN --mount=type=cache,target=/root/.m2 \
 # ===========================================================================
 # Stage 2 — Production runtime
 # ===========================================================================
-FROM eclipse-temurin:21-jre AS prod
+FROM eclipse-temurin:25-jre AS prod
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \

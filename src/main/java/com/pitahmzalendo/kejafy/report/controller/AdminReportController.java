@@ -61,17 +61,7 @@ public class AdminReportController {
         return ResponseEntity.ok(ReportResponse.from(report));
     }
 
-    @PostMapping("/listings/{listingId}/verify")
-    @Operation(summary = "Mark a listing as admin-verified (e.g. after a site visit or phone check)")
-    public ResponseEntity<ListingDetailResponse> verifyListing(@PathVariable Long listingId) {
-        var listing = reportService.verifyListing(listingId);
-        return ResponseEntity.ok(ListingDetailResponse.from(listing));
-    }
-
-    @PostMapping("/listings/{listingId}/unverify")
-    @Operation(summary = "Revoke a listing's verified badge")
-    public ResponseEntity<ListingDetailResponse> unverifyListing(@PathVariable Long listingId) {
-        var listing = reportService.unverifyListing(listingId);
-        return ResponseEntity.ok(ListingDetailResponse.from(listing));
-    }
+    // Listing verification moved to AdminVerificationController
+    // (/api/v1/admin/verification/listings/{id}/verify|revoke|history),
+    // which records evidence and keeps an audit trail.
 }

@@ -33,14 +33,14 @@ import org.springframework.web.bind.annotation.RestController;
 import java.math.BigDecimal;
 
 /**
- * The public, video-first feed every logged-in user (any role) can
- * scroll — subscription status decides whether each card is locked
- * (videos + like only) or unlocked (full detail + exact location). See
+ * The public, video-first feed. Signed-out guests get locked cards
+ * (videos + like only); any signed-in user gets unlocked ones (full
+ * detail + exact location) for free. See
  * ListingFeedItemResponse / ListingFeedService for the actual gate.
  */
 @RestController
 @RequestMapping("/api/v1/feed")
-@Tag(name = "Listing Feed", description = "Public, subscription-gated listing feed")
+@Tag(name = "Listing Feed", description = "Public listing feed; full details for signed-in users")
 @SecurityRequirement(name = "sessionCookie")
 @Validated
 public class ListingFeedController {
@@ -58,13 +58,22 @@ public class ListingFeedController {
     }
 
     @GetMapping
-    @Operation(summary = "Scroll the published-listing feed, newest first")
+    @Operation(summary = "Scroll the published-listing feed: featured listings first, then newest")
     public ResponseEntity<Page<ListingFeedItemResponse>> getFeed(
             @AuthenticationPrincipal KejafyOidcUser principal,
             @PageableDefault(size = 10) Pageable pageable
     ) {
         var page = listingFeedService.getFeed(domainUserOrNull(principal), pageable);
         return ResponseEntity.ok(page);
+    }
+
+    @GetMapping("/featured")
+    @Operation(summary = "Listings featured right now (paid promotion), for a featured strip or carousel")
+    public ResponseEntity<Page<ListingFeedItemResponse>> getFeatured(
+            @AuthenticationPrincipal KejafyOidcUser principal,
+            @PageableDefault(size = 10) Pageable pageable
+    ) {
+        return ResponseEntity.ok(listingFeedService.getFeatured(domainUserOrNull(principal), pageable));
     }
 
     @GetMapping("/{id}")

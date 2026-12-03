@@ -62,14 +62,13 @@ public class Listing {
     private Integer bathrooms;
 
     // Approximate area/neighbourhood, e.g. "Kilimani, Nairobi" — free to
-    // show to non-subscribers. Never derive this from lat/lng on the fly
+    // show to signed-out guests. Never derive this from lat/lng on the fly
     // in a way that could leak precision; it's an agent-entered string.
     @Column(nullable = false, length = 150)
     private String neighbourhood;
 
-    // Exact GPS pin — the paid selling point. See class javadoc: gate this
-    // behind SubscriptionService.hasActiveSubscription at the read side,
-    // never return it from a public/unauthenticated endpoint.
+    // Exact GPS pin. Free to any signed-in user, but never returned to a
+    // signed-out guest — see ListingFeedService/ListingFeedItemResponse.
     @Column(nullable = false, precision = 10, scale = 7)
     private BigDecimal latitude;
 
@@ -93,6 +92,13 @@ public class Listing {
     private boolean verified = false;
 
     private LocalDateTime verifiedAt;
+
+    // How it was verified; null when unverified (or verified before levels
+    // existed). The full who/when/evidence trail is in
+    // listing_verification_events.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "verification_level", length = 20)
+    private VerificationLevel verificationLevel;
 
     // Fraud-reporting trust gate: set by ReportService once a listing's
     // pending report count crosses ReportService.AUTO_FLAG_THRESHOLD.
@@ -126,6 +132,15 @@ public class Listing {
 
     @Column(name = "comment_count", nullable = false)
     private long commentCount = 0;
+
+    // Paid (or admin-granted) promotion: while now < featuredUntil AND the
+    // listing is verified, it sorts to the top of the feed and "newest"
+    // search and shows up in GET /api/v1/feed/featured. Null = never
+    // featured. Verification can't be bought: if an admin unverifies a
+    // listing, its featured time keeps running but it stops being shown as
+    // featured. See FeaturedListingService.
+    @Column(name = "featured_until")
+    private LocalDateTime featuredUntil;
 
     @OneToMany(mappedBy = "listing", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("displayOrder ASC")
@@ -221,20 +236,63 @@ public class Listing {
         this.status = ListingStatus.ARCHIVED;
     }
 
-    public void verify() {
+    /**
+     * Only VerificationService should call this: it records who verified
+     * the listing and on what evidence (ListingVerificationEvent).
+     */
+    public void verify(VerificationLevel level) {
         this.verified = true;
+        this.verificationLevel = level;
         this.verifiedAt = LocalDateTime.now();
     }
 
+    /** Only VerificationService should call this, so the revocation is logged with a reason. */
     public void unverify() {
         this.verified = false;
+        this.verificationLevel = null;
         this.verifiedAt = null;
+    }
+
+    /**
+     * Null when unverified, and also for listings verified before levels
+     * existed (verified=true, no level recorded).
+     */
+    public VerificationLevel getVerificationLevel() {
+        return verificationLevel;
     }
 
     /** Pulls the listing out of the public feed without touching `status`. See field javadoc. */
     public void flagForReview() {
         this.flaggedForReview = true;
         this.flaggedAt = LocalDateTime.now();
+    }
+
+    /** Shown as featured right now: has featured time left and is verified. */
+    public boolean isFeatured() {
+        return verified && hasFeaturedTime();
+    }
+
+    /** Has unexpired featured time, whether or not it's currently shown. */
+    public boolean hasFeaturedTime() {
+        return featuredUntil != null && LocalDateTime.now().isBefore(featuredUntil);
+    }
+
+    /**
+     * Adds days of featured time. Stacks on top of time already left, so
+     * buying again before it runs out loses nothing.
+     */
+    public void extendFeature(int days) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime base = hasFeaturedTime() ? featuredUntil : now;
+        this.featuredUntil = base.plusDays(days);
+    }
+
+    public void clearFeature() {
+        this.featuredUntil = null;
+    }
+
+    public LocalDateTime getFeaturedUntil() {
+        return featuredUntil;
     }
 
     public void clearFlag() {

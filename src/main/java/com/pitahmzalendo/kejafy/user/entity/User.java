@@ -49,8 +49,20 @@ public class User {
     @Column(nullable = false, length = 20)
     private UserRole role;
 
+    // Set when an agent application is approved; null for anyone who
+    // isn't a seller. Nullable so existing rows survive ddl-auto=update.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "seller_type", length = 20)
+    private SellerType sellerType;
+
     @Column(nullable = false)
     private boolean active = true;
+
+    // Derived from active strikes; written only by StandingService via
+    // UserRepository.updateSellerStanding. Null (older rows) means GOOD.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "seller_standing", length = 20)
+    private SellerStanding sellerStanding;
 
     @Column(nullable = false)
     private boolean verified = false;
@@ -140,12 +152,29 @@ public class User {
         this.avatarUrl = avatarUrl;
     }
 
+    /**
+     * As loaded with this entity. For enforcement use
+     * StandingService#currentStanding, which reads it fresh: the signed-in
+     * principal's User may be older than the latest strike.
+     */
+    public SellerStanding getSellerStanding() {
+        return sellerStanding == null ? SellerStanding.GOOD : sellerStanding;
+    }
+
     public UserRole getRole() {
         return role;
     }
 
     public void setRole(UserRole role) {
         this.role = role;
+    }
+
+    public SellerType getSellerType() {
+        return sellerType;
+    }
+
+    public void setSellerType(SellerType sellerType) {
+        this.sellerType = sellerType;
     }
 
     public boolean isActive() {

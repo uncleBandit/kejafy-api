@@ -1,6 +1,5 @@
 package com.pitahmzalendo.kejafy.payment.entity;
 
-import com.pitahmzalendo.kejafy.subscription.entity.SubscriptionPlan;
 import com.pitahmzalendo.kejafy.user.entity.User;
 import jakarta.persistence.*;
 
@@ -19,6 +18,13 @@ import java.time.Instant;
  * providerReceipt is only set once SUCCEEDED (M-Pesa receipt number /
  * Stripe charge id) — the proof-of-payment reference to show the user
  * or reconcile against provider statements.
+ *
+ * A payment buys either a seller plan (purpose PLAN: planCode +
+ * planMonths) or featured time for one listing (purpose
+ * FEATURED_LISTING: listingId + featuredPackageCode + featureDays). The
+ * months/days are copied from the plan or package when the payment
+ * starts, so an admin editing it mid-checkout doesn't change what the
+ * buyer gets. Use the forPlan/forFeature factories.
  *
  * Both PaymentService callback handlers check status before flipping it
  * (see markSucceeded/markFailed) so a duplicate callback — Safaricom
@@ -44,9 +50,29 @@ public class PaymentTransaction {
             foreignKey = @ForeignKey(name = "fk_payment_tx_user"))
     private User user;
 
+    // Nullable so rows from before this column existed still load; read
+    // through getPurpose(), which treats null as PLAN.
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private SubscriptionPlan plan;
+    @Column(length = 20)
+    private PaymentPurpose purpose;
+
+    // SellerPlan code for PLAN payments (or a retired seeker plan code on
+    // old rows). Null for FEATURED_LISTING.
+    @Column(name = "plan", length = 20)
+    private String planCode;
+
+    // Null on rows from before plans could last more than a month.
+    @Column(name = "plan_months")
+    private Integer planMonths;
+
+    @Column(name = "listing_id")
+    private Long listingId;
+
+    @Column(name = "featured_package", length = 20)
+    private String featuredPackageCode;
+
+    @Column(name = "feature_days")
+    private Integer featureDays;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -101,15 +127,34 @@ public class PaymentTransaction {
         // JPA
     }
 
-    public PaymentTransaction(User user, SubscriptionPlan plan, PaymentProvider provider,
-                              BigDecimal amount, String currency, String phoneNumber) {
+    private PaymentTransaction(User user, PaymentPurpose purpose, PaymentProvider provider,
+                               BigDecimal amount, String currency, String phoneNumber) {
         this.user = user;
-        this.plan = plan;
+        this.purpose = purpose;
         this.provider = provider;
         this.status = PaymentStatus.PENDING;
         this.amount = amount;
         this.currency = currency;
         this.phoneNumber = phoneNumber;
+    }
+
+    public static PaymentTransaction forPlan(User user, String planCode, int months, PaymentProvider provider,
+                                             BigDecimal amount, String currency, String phoneNumber) {
+        PaymentTransaction tx = new PaymentTransaction(user, PaymentPurpose.PLAN, provider, amount, currency, phoneNumber);
+        tx.planCode = planCode;
+        tx.planMonths = months;
+        return tx;
+    }
+
+    public static PaymentTransaction forFeature(User user, Long listingId, String packageCode, int days,
+                                                PaymentProvider provider, BigDecimal amount, String currency,
+                                                String phoneNumber) {
+        PaymentTransaction tx = new PaymentTransaction(
+                user, PaymentPurpose.FEATURED_LISTING, provider, amount, currency, phoneNumber);
+        tx.listingId = listingId;
+        tx.featuredPackageCode = packageCode;
+        tx.featureDays = days;
+        return tx;
     }
 
     @PrePersist
@@ -166,8 +211,29 @@ public class PaymentTransaction {
         return user;
     }
 
-    public SubscriptionPlan getPlan() {
-        return plan;
+    public PaymentPurpose getPurpose() {
+        return purpose == null ? PaymentPurpose.PLAN : purpose;
+    }
+
+    public String getPlanCode() {
+        return planCode;
+    }
+
+    /** Plan length bought; 1 for rows from before plans had a length. */
+    public int getPlanMonths() {
+        return planMonths == null ? 1 : planMonths;
+    }
+
+    public Long getListingId() {
+        return listingId;
+    }
+
+    public String getFeaturedPackageCode() {
+        return featuredPackageCode;
+    }
+
+    public Integer getFeatureDays() {
+        return featureDays;
     }
 
     public PaymentProvider getProvider() {

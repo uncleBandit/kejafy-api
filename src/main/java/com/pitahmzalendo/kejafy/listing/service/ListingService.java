@@ -13,7 +13,10 @@ import com.pitahmzalendo.kejafy.listing.entity.ListingStatus;
 import com.pitahmzalendo.kejafy.listing.entity.ListingVideo;
 import com.pitahmzalendo.kejafy.listing.exception.ListingAccessException;
 import com.pitahmzalendo.kejafy.listing.exception.ListingException;
+import com.pitahmzalendo.kejafy.listing.exception.ListingLimitReachedException;
 import com.pitahmzalendo.kejafy.listing.repository.ListingRepository;
+import com.pitahmzalendo.kejafy.standing.service.StandingService;
+import com.pitahmzalendo.kejafy.subscription.service.SubscriptionService;
 import com.pitahmzalendo.kejafy.user.entity.UserRole;
 import com.pitahmzalendo.kejafy.user.entity.User;
 import org.slf4j.Logger;
@@ -49,9 +52,14 @@ public class ListingService {
             EnumSet.of(ListingStatus.DRAFT, ListingStatus.REJECTED);
 
     private final ListingRepository listingRepository;
+    private final SubscriptionService subscriptionService;
+    private final StandingService standingService;
 
-    public ListingService(ListingRepository listingRepository) {
+    public ListingService(ListingRepository listingRepository, SubscriptionService subscriptionService,
+                          StandingService standingService) {
         this.listingRepository = listingRepository;
+        this.subscriptionService = subscriptionService;
+        this.standingService = standingService;
     }
 
     public Listing createDraft(User agent, CreateListingRequest request) {
@@ -193,7 +201,12 @@ public class ListingService {
         return listingRepository.save(listing);
     }
 
-    /** Goes to "pending review" — not live yet. See AdminListingController for the approve/reject step. */
+    /**
+     * Goes to "pending review" — not live yet. See AdminListingController
+     * for the approve/reject step. This is where the seller's plan limit
+     * is enforced: PENDING_REVIEW counts toward it, so approval never
+     * needs to re-check (see SubscriptionService).
+     */
     public Listing submitForReview(Long listingId, User agent) {
         Listing listing = requireOwnedByAgent(listingId, agent);
         if (listing.getStatus() != ListingStatus.DRAFT && listing.getStatus() != ListingStatus.REJECTED) {
@@ -202,6 +215,18 @@ public class ListingService {
         }
         if (listing.getVideos().isEmpty()) {
             throw new ListingException("Add at least one video before submitting for review.");
+        }
+        standingService.requireCanSubmitListings(agent);
+        // Empty = unlimited (launch free period, or an unlimited plan).
+        var limit = subscriptionService.listingLimitFor(agent);
+        if (limit.isPresent() && subscriptionService.activeListingCount(agent) >= limit.getAsInt()) {
+            if (subscriptionService.isFreePeriodActive()) {
+                // Plans can't be bought during the free period, so a 402
+                // "upgrade" prompt would lead nowhere: plain 400 instead.
+                throw new ListingException("During the launch period each seller can have up to "
+                        + limit.getAsInt() + " active listings. Archive one to submit another.");
+            }
+            throw new ListingLimitReachedException(limit.getAsInt());
         }
 
         listing.submitForReview();

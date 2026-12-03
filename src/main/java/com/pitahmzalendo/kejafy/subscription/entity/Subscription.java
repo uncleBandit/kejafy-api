@@ -7,15 +7,15 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 /**
- * Deliberately minimal for now: fields to represent "does this user
- * currently have paid access," nothing about billing/payment provider
- * integration yet (Stripe/M-Pesa/etc — that's a separate decision).
+ * A seller's paid plan for a period: "which plan does this seller have,
+ * and until when". Payment attempts live in PaymentTransaction; one
+ * Subscription row can be extended (and moved to another plan) by many of
+ * them. Read it through SubscriptionService, which owns the rule for what
+ * counts as current, rather than checking these fields directly.
  *
- * NOT yet referenced by any authorization logic. Once a property/listing
- * feature exists with location data to gate, the natural place to check
- * this is a method like SubscriptionService.hasActiveSubscription(user) —
- * called from whatever controller/service serves listing details, not
- * duplicated inline wherever a location might be shown.
+ * plan holds a SellerPlan code. Rows with a retired seeker plan
+ * (MONTHLY/YEARLY) are history from before seekers became free; they have
+ * no SellerPlan row, so SubscriptionService ignores them.
  */
 @Entity
 @Table(name = "subscriptions")
@@ -29,9 +29,8 @@ public class Subscription {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private SubscriptionPlan plan;
+    @Column(name = "plan", nullable = false, length = 20)
+    private String planCode;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -50,9 +49,9 @@ public class Subscription {
         // JPA
     }
 
-    public Subscription(User user, SubscriptionPlan plan, Instant startsAt, Instant expiresAt) {
+    public Subscription(User user, String planCode, Instant startsAt, Instant expiresAt) {
         this.user = user;
-        this.plan = plan;
+        this.planCode = planCode;
         this.status = SubscriptionStatus.ACTIVE;
         this.startsAt = startsAt;
         this.expiresAt = expiresAt;
@@ -71,8 +70,12 @@ public class Subscription {
         return user;
     }
 
-    public SubscriptionPlan getPlan() {
-        return plan;
+    public String getPlanCode() {
+        return planCode;
+    }
+
+    public void setPlanCode(String planCode) {
+        this.planCode = planCode;
     }
 
     public SubscriptionStatus getStatus() {

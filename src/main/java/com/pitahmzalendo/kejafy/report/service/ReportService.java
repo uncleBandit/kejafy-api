@@ -20,6 +20,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import com.pitahmzalendo.kejafy.standing.entity.StrikeReason;
+import com.pitahmzalendo.kejafy.standing.service.StandingService;
+import com.pitahmzalendo.kejafy.verification.service.VerificationService;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -48,13 +51,19 @@ public class ReportService {
     private final ReportRepository reportRepository;
     private final ListingRepository listingRepository;
     private final UserRepository userRepository;
+    private final VerificationService verificationService;
+    private final StandingService standingService;
 
     public ReportService(ReportRepository reportRepository,
                           ListingRepository listingRepository,
-                          UserRepository userRepository) {
+                          UserRepository userRepository,
+                          VerificationService verificationService,
+                          StandingService standingService) {
         this.reportRepository = reportRepository;
         this.listingRepository = listingRepository;
         this.userRepository = userRepository;
+        this.verificationService = verificationService;
+        this.standingService = standingService;
     }
 
     public Report reportListing(User reporter, Long listingId, CreateReportRequest request) {
@@ -124,37 +133,19 @@ public class ReportService {
     }
 
     /**
-     * The other half of the trust layer alongside fraud reports: an
-     * admin-confirmed positive signal (site visit, phone verification,
-     * etc), independent of whether the listing has ever been reported.
-     * Lives here rather than ListingService so the whole trust-layer
-     * surface (reports + verification) is in one module.
-     */
-    public Listing verifyListing(Long listingId) {
-        Listing listing = listingRepository.findById(listingId)
-                .orElseThrow(() -> new ListingNotFoundException("Listing not found."));
-        listing.verify();
-        listingRepository.save(listing);
-        log.info("Listing verified, listingId={}", listingId);
-        return listing;
-    }
-
-    public Listing unverifyListing(Long listingId) {
-        Listing listing = listingRepository.findById(listingId)
-                .orElseThrow(() -> new ListingNotFoundException("Listing not found."));
-        listing.unverify();
-        listingRepository.save(listing);
-        log.info("Listing verification revoked, listingId={}", listingId);
-        return listing;
-    }
-
-    /**
      * Resolves a report. If it targets a listing and takeDownListing is
      * set, archives that listing in the same call (via Listing.archive(),
      * not ListingService — see class javadoc). Either way, once no
      * PENDING reports remain against a flagged listing, the flag clears
      * automatically — a DISMISSED resolution that leaves the listing
      * live shouldn't require a second, separate "unflag" step.
+     *
+     * An upheld report (ACTION_TAKEN) against a verified listing also
+     * removes its verification, logged in the verification audit trail
+     * with this report as the reason: a confirmed complaint and a
+     * "verified" badge can't both stand. It also gives the seller a strike
+     * (one per listing while active, however many reports were upheld;
+     * see StandingService).
      */
     public Report resolve(Long reportId, User admin, ReviewReportRequest request) {
         Report report = reportRepository.findById(reportId)
@@ -171,6 +162,12 @@ public class ReportService {
 
         if (report.getTargetType() == ReportTargetType.LISTING) {
             Listing listing = report.getReportedListing();
+
+            if (request.status() == ReportStatus.ACTION_TAKEN) {
+                verificationService.revokeForUpheldReport(listing, admin, report.getId(), request.resolutionNotes());
+                standingService.strikeForListing(listing, StrikeReason.UPHELD_LISTING_REPORT, report.getId(),
+                        request.resolutionNotes(), admin);
+            }
 
             if (request.takeDownListing()) {
                 listing.archive();

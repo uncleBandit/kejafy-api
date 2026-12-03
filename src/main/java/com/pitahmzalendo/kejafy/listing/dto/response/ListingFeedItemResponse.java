@@ -3,22 +3,22 @@ package com.pitahmzalendo.kejafy.listing.dto.response;
 import com.pitahmzalendo.kejafy.listing.entity.Listing;
 import com.pitahmzalendo.kejafy.listing.entity.ListingPurpose;
 import com.pitahmzalendo.kejafy.listing.entity.PropertyType;
+import com.pitahmzalendo.kejafy.listing.entity.VerificationLevel;
 
 import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * The public feed card. This is THE enforcement point for the
- * location-gating selling point: a non-subscriber gets {@code locked=true}
- * and every field below {@code videos}/{@code likeCount}/{@code likedByMe}/
+ * The public feed card. A signed-out guest gets {@code locked=true} and
+ * every field below {@code videos}/{@code likeCount}/{@code likedByMe}/
  * {@code commentCount} comes back null — no title, description, price,
- * neighbourhood, or GPS. They can still watch, like, and read (though not
- * post) comments — see CommentService. A subscriber gets everything,
- * including the exact pin, via {@link #unlocked}.
+ * neighbourhood, or GPS. Any signed-in user (signing up is free) gets
+ * everything, including the exact pin, via {@link #unlocked}. Which one a
+ * caller gets is decided in ListingFeedService.
  *
  * Deliberately NOT built from ListingDetailResponse or by nulling fields
  * on a shared object — two separate factory methods make it obvious at a
- * glance which fields are safe for a non-subscriber and prevent a future
+ * glance which fields are safe for a guest and prevent a future
  * edit from accidentally wiring a gated field into the locked path.
  *
  * distanceKm is populated only when the request was a geo search (see
@@ -27,17 +27,27 @@ import java.util.List;
  * even on a locked card: knowing "this is 2.3km from the point I searched"
  * doesn't reveal the listing's actual pin the way latitude/longitude would.
  *
+ * verified/verificationLevel and featured are shown on both locked and
+ * unlocked cards. They reveal nothing about the listing's location, and
+ * the verified badge is the main thing that should make a guest trust a
+ * card. Keep the two visually distinct in the app: verification is earned
+ * (checked by KejaFy, never sold), featured is paid placement.
+ * verificationLevel is null for listings verified before levels existed.
+ *
  * amenities/environmentProfile are populated on BOTH locked and unlocked
  * cards, deliberately outside the gate everything else here sits behind.
  * They describe the surroundings ("school 400m away", "flood risk: low"),
  * never the listing's own exact coordinates (see ListingAmenity /
  * EnvironmentProfile class javadocs) — they're the decision factors meant
- * to make a browsing non-subscriber want to unlock the pin, not something
+ * to make a browsing guest want to sign in for the pin, not something
  * that needs to be withheld itself.
  */
 public record ListingFeedItemResponse(
         Long id,
         boolean locked,
+        boolean verified,
+        VerificationLevel verificationLevel,
+        boolean featured,
         List<ListingVideoResponse> videos,
         long likeCount,
         boolean likedByMe,
@@ -65,6 +75,9 @@ public record ListingFeedItemResponse(
         return new ListingFeedItemResponse(
                 listing.getId(),
                 true,
+                listing.isVerified(),
+                listing.getVerificationLevel(),
+                listing.isFeatured(),
                 listing.getVideos().stream().map(ListingVideoResponse::from).toList(),
                 listing.getLikeCount(),
                 likedByMe,
@@ -87,6 +100,9 @@ public record ListingFeedItemResponse(
         return new ListingFeedItemResponse(
                 listing.getId(),
                 false,
+                listing.isVerified(),
+                listing.getVerificationLevel(),
+                listing.isFeatured(),
                 listing.getVideos().stream().map(ListingVideoResponse::from).toList(),
                 listing.getLikeCount(),
                 likedByMe,

@@ -13,11 +13,8 @@ import java.time.LocalDateTime;
  * just records what the customer was looking at when they first reached
  * out, for display context; it's not a constraint on what gets discussed.
  *
- * Starting a conversation is subscription-gated (see ChatService) —
- * chatting is the other half of the subscriber value prop alongside
- * exact location. Once started, an agent can always reply even if the
- * customer's subscription later lapses; only the customer's ability to
- * send new messages is re-checked live.
+ * Free for seekers (see ChatService): these enquiries are the leads
+ * sellers pay to receive.
  */
 @Entity
 @Table(
