@@ -61,6 +61,11 @@ jobs:
           ./mvnw -B -ntp -DskipTests package
           mkdir -p "$RUNNER_TEMP/release/deploy/mvp"
           cp target/KejaFy-*.jar "$RUNNER_TEMP/release/app.jar"
+          # Java version the jar targets; release.sh checks the server runs it.
+          # (Read from pom.xml: Maven's own java.version resolves to the build JVM.)
+          sed -n 's:.*<java.version>\([0-9]*\)</java.version>.*:\1:p' pom.xml | head -n1 \
+              > "$RUNNER_TEMP/release/JAVA_VERSION"
+          grep -qE '^[0-9]+$' "$RUNNER_TEMP/release/JAVA_VERSION"
           cp deploy/mvp/release.sh "$RUNNER_TEMP/release/deploy/mvp/"
           tar -czf "$RUNNER_TEMP/release.tgz" -C "$RUNNER_TEMP/release" .
 
