@@ -14,7 +14,6 @@ import com.pitahmzalendo.kejafy.listing.entity.Listing;
 import com.pitahmzalendo.kejafy.listing.entity.ListingAmenity;
 import com.pitahmzalendo.kejafy.listing.entity.ListingLike;
 import com.pitahmzalendo.kejafy.listing.entity.ListingPurpose;
-import com.pitahmzalendo.kejafy.listing.entity.ListingStatus;
 import com.pitahmzalendo.kejafy.listing.entity.ListingVideo;
 import com.pitahmzalendo.kejafy.listing.entity.PropertyType;
 import com.pitahmzalendo.kejafy.listing.repository.CommentRepository;
