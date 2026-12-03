@@ -479,6 +479,12 @@ public class Listing {
     }
 
     public EnvironmentProfile getEnvironmentProfile() {
+        // Hibernate loads an @Embedded whose columns are all null as null, so a
+        // listing that was never scored comes back without a profile; the first
+        // update would then NPE. Recreate the empty one the field starts with.
+        if (environmentProfile == null) {
+            environmentProfile = new EnvironmentProfile();
+        }
         return environmentProfile;
     }
 

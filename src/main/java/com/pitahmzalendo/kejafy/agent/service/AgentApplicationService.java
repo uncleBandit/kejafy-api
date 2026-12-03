@@ -4,6 +4,7 @@ import com.pitahmzalendo.kejafy.agent.dto.request.AgentApplicationRequest;
 import com.pitahmzalendo.kejafy.agent.entity.AgentApplication;
 import com.pitahmzalendo.kejafy.agent.entity.AgentApplicationStatus;
 import com.pitahmzalendo.kejafy.agent.exception.AgentApplicationException;
+import com.pitahmzalendo.kejafy.agent.exception.AgentApplicationNotFoundException;
 import com.pitahmzalendo.kejafy.agent.repository.AgentApplicationRepository;
 import com.pitahmzalendo.kejafy.user.entity.User;
 import com.pitahmzalendo.kejafy.user.entity.SellerType;
@@ -66,7 +67,7 @@ public class AgentApplicationService {
     @Transactional(readOnly = true)
     public AgentApplication getMyLatestApplication(User applicant) {
         return agentApplicationRepository.findFirstByApplicantOrderBySubmittedAtDesc(applicant)
-                .orElseThrow(() -> new AgentApplicationException("No agent application found."));
+                .orElseThrow(() -> new AgentApplicationNotFoundException("No agent application found."));
     }
 
     @Transactional(readOnly = true)
