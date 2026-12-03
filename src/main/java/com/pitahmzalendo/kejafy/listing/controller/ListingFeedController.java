@@ -4,6 +4,7 @@ import com.pitahmzalendo.kejafy.config.security.KejafyOidcUser;
 import com.pitahmzalendo.kejafy.user.entity.User;
 import com.pitahmzalendo.kejafy.listing.dto.request.ListingSearchFilter;
 import com.pitahmzalendo.kejafy.listing.dto.response.ListingFeedItemResponse;
+import com.pitahmzalendo.kejafy.listing.dto.response.SellerProfileResponse;
 import com.pitahmzalendo.kejafy.listing.entity.AmenityType;
 import com.pitahmzalendo.kejafy.listing.entity.ListingPurpose;
 import com.pitahmzalendo.kejafy.listing.entity.ListingSearchSort;
@@ -84,6 +85,27 @@ public class ListingFeedController {
     ) {
         var item = listingFeedService.getListing(id, domainUserOrNull(principal));
         return ResponseEntity.ok(item);
+    }
+
+    @GetMapping("/sellers/{sellerId}")
+    @Operation(summary = "A seller's public profile: name, type, member since and listing counts",
+            description = "Guests get the first name only and no photo; contact details never appear. "
+                    + "404 for someone who doesn't sell, or whose account is deactivated or suspended.")
+    public ResponseEntity<SellerProfileResponse> getSeller(
+            @PathVariable Long sellerId,
+            @AuthenticationPrincipal KejafyOidcUser principal
+    ) {
+        return ResponseEntity.ok(listingFeedService.getSeller(sellerId, domainUserOrNull(principal)));
+    }
+
+    @GetMapping("/sellers/{sellerId}/listings")
+    @Operation(summary = "A seller's published listings, featured first, then newest; gated like the feed")
+    public ResponseEntity<Page<ListingFeedItemResponse>> getSellerListings(
+            @PathVariable Long sellerId,
+            @AuthenticationPrincipal KejafyOidcUser principal,
+            @PageableDefault(size = 10) Pageable pageable
+    ) {
+        return ResponseEntity.ok(listingFeedService.getSellerListings(sellerId, domainUserOrNull(principal), pageable));
     }
 
     @GetMapping("/search")

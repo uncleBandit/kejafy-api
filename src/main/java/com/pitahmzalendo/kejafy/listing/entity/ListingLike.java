@@ -1,6 +1,5 @@
 package com.pitahmzalendo.kejafy.listing.entity;
 
-import com.pitahmzalendo.kejafy.listing.entity.Listing;
 import com.pitahmzalendo.kejafy.user.entity.User;
 import jakarta.persistence.*;
 

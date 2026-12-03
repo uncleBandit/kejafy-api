@@ -21,6 +21,37 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
 
     long countByAgentAndStatusIn(User agent, Collection<ListingStatus> statuses);
 
+    /**
+     * One seller's public listings, for their profile: the same visibility
+     * rules as the feed (published, not flagged; the caller checks the
+     * seller isn't suspended), featured first, then newest.
+     */
+    @Query(
+            value = """
+                    SELECT l FROM Listing l
+                    WHERE l.agent.id = :sellerId AND l.status = :status AND l.flaggedForReview = false
+                    ORDER BY CASE WHEN l.verified = true AND l.featuredUntil > :now THEN 0 ELSE 1 END,
+                             l.publishedAt DESC
+                    """,
+            countQuery = """
+                    SELECT count(l) FROM Listing l
+                    WHERE l.agent.id = :sellerId AND l.status = :status AND l.flaggedForReview = false
+                    """
+    )
+    Page<Listing> findPublicBySeller(@Param("sellerId") Long sellerId,
+                                     @Param("status") ListingStatus status,
+                                     @Param("now") LocalDateTime now,
+                                     Pageable pageable);
+
+    @Query("""
+            SELECT count(l) FROM Listing l
+            WHERE l.agent.id = :sellerId AND l.status = :status AND l.flaggedForReview = false
+              AND (:verifiedOnly = false OR l.verified = true)
+            """)
+    long countPublicBySeller(@Param("sellerId") Long sellerId,
+                             @Param("status") ListingStatus status,
+                             @Param("verifiedOnly") boolean verifiedOnly);
+
     Page<Listing> findByStatusOrderByPublishedAtDesc(ListingStatus status, Pageable pageable);
 
     Page<Listing> findByStatusOrderBySubmittedAtAsc(ListingStatus status, Pageable pageable);
